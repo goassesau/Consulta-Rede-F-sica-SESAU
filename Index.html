@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Consulta de Unidades de Saúde</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+    <style>
+        body { font-family: Arial, sans-serif; margin:0; padding:0; background:#f2f2f2; }
+        header { background:#0066cc; color:white; padding:20px; text-align:center; }
+        .container { padding:15px; max-width:1100px; margin:auto; }
+        select, input { width:100%; padding:10px; margin:8px 0; border:1px solid #ccc; border-radius:5px; }
+        table { width:100%; border-collapse:collapse; margin-top:15px; background:white;}
+        table thead { background:#ddd; }
+        table th, table td { padding:10px; border:1px solid #ccc; }
+        #map { height:400px; margin-top:20px; border-radius:10px; }
+    </style>
+
+</head>
+<body>
+
+<header>
+    <h1>Consulta de Unidades de Saúde</h1>
+</header>
+
+<div class="container">
+
+    <label for="unidade">Filtrar por Unidade:</label>
+    <select id="unidade">
+        <option value="">Todas</option>
+    </select>
+
+    <table id="tabela">
+        <thead>
+            <tr>
+                <th>Unidade</th>
+                <th>Porte</th>
+                <th>Distrito</th>
+                <th>Endereço</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <div id="map"></div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+    const urlCSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSBaK7Od8v_7VbN_8Ut-GZmGsBT10dqaJteiH8TSvX7RXNShkD3DJ5rTDeXY0eWF2A9UfEXiTOocT4p/pub?output=csv";
+
+    async function carregarDados() {
+        const res = await fetch(urlCSV);
+        const csv = await res.text();
+        const linhas = csv.trim().split("\n").map(l => l.split(","));
+        const cabecalho = linhas.shift().map(h => h.trim().replace(/\r/,""));
+        return linhas.map(linha => {
+            const obj = {};
+            linha.forEach((valor,i) => {
+                obj[cabecalho[i]] = valor.trim();
+            });
+            return obj;
+        });
+    }
+
+    const mapa = L.map('map').setView([-25.435, -49.271], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{ maxZoom:19 }).addTo(mapa);
+
+    let marcadores = [];
+
+    function atualizarMapa(dados) {
+        marcadores.forEach(m => mapa.removeLayer(m));
+        marcadores = [];
+
+        dados.forEach(item => {
+            const lat = parseFloat(item["LATITUDE"]);
+            const lng = parseFloat(item["LONGITUDE"]);
+            if (!isNaN(lat) && !isNaN(lng)) {
+                const marker = L.marker([lat, lng]).addTo(mapa);
+                marker.bindPopup(`<b>${item["SERVIÇO"]}</b><br>${item["ENDEREÇO"]}`);
+                marcadores.push(marker);
+            }
+        });
+    }
+
+    function atualizarTabela(dados) {
+        const tbody = document.querySelector("#tabela tbody");
+        tbody.innerHTML = "";
+        dados.forEach(item => {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${item["SERVIÇO"] || ""}</td>
+                <td>${item["PORTE"] || ""}</td>
+                <td>${item["DISTRITO"] || ""}</td>
+                <td>${item["ENDEREÇO"] || ""}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    (async () => {
+        const dados = await carregarDados();
+
+        const selectUnidade = document.querySelector("#unidade");
+        const unidades = [...new Set(dados.map(d => d["SERVIÇO"]))].sort();
+        unidades.forEach(u => {
+            if (u) {
+                const opt = document.createElement("option");
+                opt.value = u;
+                opt.textContent = u;
+                selectUnidade.appendChild(opt);
+            }
+        });
+
+        function filtrar() {
+            const filtro = selectUnidade.value;
+            const filtrados = filtro ? dados.filter(d => d["SERVIÇO"] === filtro) : dados;
+            atualizarTabela(filtrados);
+            atualizarMapa(filtrados);
+        }
+
+        selectUnidade.addEventListener("change", filtrar);
+        filtrar();
+    })();
+</script>
+
+</body>
+</html>
